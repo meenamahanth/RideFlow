@@ -1,0 +1,309 @@
+openapi: 3.1.0
+info:
+  title: RideFlow Backend API
+  version: 1.0.0
+  description: Ride booking and transport management REST API using Node.js, Express and Supabase.
+servers:
+  - url: http://localhost:4000
+security:
+  - bearerAuth: []
+paths:
+  /:
+    get:
+      security: []
+      summary: API entry point
+      responses:
+        '200': { description: API metadata }
+  /health:
+    get:
+      security: []
+      summary: Check API liveness
+      responses:
+        '200': { description: Service is healthy }
+  /api/v1/auth/signup:
+    post:
+      security: []
+      summary: Register a rider account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                fullName: { type: string, minLength: 2, maxLength: 100 }
+                phone: { type: string, minLength: 7, maxLength: 20 }
+      responses:
+        '201': { description: Account created }
+        '422': { description: Validation error }
+  /api/v1/auth/login:
+    post:
+      security: []
+      summary: Sign in using Supabase Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: Session created }
+        '401': { description: Invalid credentials }
+  /api/v1/auth/refresh:
+    post:
+      security: []
+      summary: Refresh the session using a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { description: New session token pair }
+        '401': { description: Invalid or expired refresh token }
+  /api/v1/auth/me:
+    get:
+      summary: Get current user and profile
+      responses:
+        '200': { description: Current user and profile }
+        '401': { description: Unauthorized }
+    patch:
+      summary: Update current user's name and/or phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                fullName: { type: string, minLength: 2, maxLength: 100 }
+                phone: { type: [string, 'null'], minLength: 7, maxLength: 20 }
+      responses:
+        '200': { description: Profile updated }
+        '422': { description: Validation error }
+  /api/v1/drivers/apply:
+    post:
+      summary: Submit a driver application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [licenseNumber, vehicleMake, vehicleModel, vehicleColor, plateNumber]
+              properties:
+                licenseNumber: { type: string }
+                vehicleMake: { type: string }
+                vehicleModel: { type: string }
+                vehicleColor: { type: string }
+                plateNumber: { type: string }
+      responses:
+        '201': { description: Application created }
+        '403': { description: Rider role required }
+        '409': { description: Duplicate application/license/plate }
+  /api/v1/drivers/me:
+    get:
+      summary: Get current user's driver application, if any
+      responses:
+        '200': { description: Driver application or null }
+  /api/v1/drivers/availability:
+    patch:
+      summary: Set approved driver's availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [available]
+              properties:
+                available: { type: boolean }
+      responses:
+        '200': { description: Availability updated }
+        '403': { description: Driver role required }
+  /api/v1/drivers/location:
+    put:
+      summary: Update driver's latest active-trip coordinates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitude, longitude]
+              properties:
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '200': { description: Location updated }
+  /api/v1/rides:
+    get:
+      summary: List rides visible to current user
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - in: query
+          name: status
+          schema: { type: string, enum: [requested, accepted, driver_arriving, in_progress, completed, cancelled] }
+      responses:
+        '200': { description: Paginated RLS-scoped rides }
+    post:
+      summary: Create a ride request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pickupAddress, dropoffAddress, estimatedDistanceKm]
+              properties:
+                pickupAddress: { type: string, minLength: 5, maxLength: 300 }
+                dropoffAddress: { type: string, minLength: 5, maxLength: 300 }
+                estimatedDistanceKm: { type: number, exclusiveMinimum: 0, maximum: 250 }
+      responses:
+        '201': { description: Ride requested }
+        '422': { description: Validation or maximum distance error }
+  /api/v1/rides/open:
+    get:
+      summary: List open ride requests for approved drivers
+      responses:
+        '200': { description: Open ride requests }
+  /api/v1/rides/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Get an individual ride
+      responses:
+        '200': { description: Ride details }
+        '404': { description: Not found or access denied }
+  /api/v1/rides/{id}/accept:
+    post:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Atomically accept a ride as an available driver
+      responses:
+        '200': { description: Ride accepted }
+        '409': { description: Ride is no longer available }
+  /api/v1/rides/{id}/status:
+    patch:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Advance assigned ride through its lifecycle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [driver_arriving, in_progress, completed] }
+                note: { type: string, maxLength: 300 }
+      responses:
+        '200': { description: Ride status updated }
+        '409': { description: Invalid transition or unassigned driver }
+  /api/v1/rides/{id}/cancel:
+    post:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Cancel a ride before it starts
+      responses:
+        '200': { description: Ride cancelled }
+        '409': { description: Ride cannot be cancelled }
+  /api/v1/rides/{id}/events:
+    get:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Get ride status history
+      responses:
+        '200': { description: Ordered ride events }
+  /api/v1/rides/{id}/location:
+    get:
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Get driver coordinates during an active trip
+      responses:
+        '200': { description: Latest location or null }
+  /api/v1/admin/dashboard:
+    get:
+      summary: Get admin dashboard metrics
+      responses:
+        '200': { description: Platform counts }
+        '403': { description: Admin role required }
+  /api/v1/admin/drivers:
+    get:
+      summary: List driver applications with optional status filter
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, approved, rejected] }
+      responses:
+        '200': { description: Driver applications }
+        '403': { description: Admin role required }
+  /api/v1/admin/drivers/pending:
+    get:
+      summary: List pending driver applications
+      responses:
+        '200': { description: Pending applications }
+        '403': { description: Admin role required }
+  /api/v1/admin/drivers/{driverId}/review:
+    patch:
+      parameters:
+        - in: path
+          name: driverId
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Approve or reject driver application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+      responses:
+        '200': { description: Application reviewed }
+        '403': { description: Admin role required }
+        '409': { description: Application is not pending }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -1,0 +1,19 @@
+{
+  "name": "rideflow-platform",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "frontend",
+    "backend-express"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace rideflow-web",
+    "build": "npm run build --workspace rideflow-web",
+    "check:web": "npm run check --workspace rideflow-web",
+    "test:express": "npm test --workspace rideflow-express-api",
+    "test:web": "npm test --workspace rideflow-web"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

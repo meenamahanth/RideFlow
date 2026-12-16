@@ -1,0 +1,28 @@
+name: RideFlow CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check frontend helper modules
+        run: npm run check --workspace rideflow-web
+      - name: Build React frontend
+        run: npm run build
+      - name: Run frontend logic tests
+        run: npm run test:web
+      - name: Run Express API tests
+        run: npm run test:express
